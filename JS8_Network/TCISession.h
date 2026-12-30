@@ -13,6 +13,8 @@
 #include <QString>
 #include <QUrl>
 
+#include <atomic>
+
 /**
  * @brief Own the shared TCI client and arbitrate endpoint selection.
  *
@@ -47,6 +49,20 @@ public:
   void ensureConnection(QUrl const &url);
   /** @brief Clear the selected endpoint and close the client on the session thread. */
   Q_SLOT void disconnectFromServer();
+  /**
+   * @brief disconnectFromServer(), finished before this returns, from any
+   * thread. The session's thread must be running.
+   */
+  void disconnectAndWait();
+
+  /**
+   * @brief Whether we keyed the radio and have not seen it un-key.
+   *
+   * Kept here because it must outlive a lost connection and the rig object
+   * that did the keying.
+   */
+  bool keyed() const { return m_keyed; }
+  void setKeyed(bool keyed) { m_keyed = keyed; }
 
   /**
    * @brief Read the selected URL on the session thread.
@@ -57,4 +73,5 @@ public:
 private:
   TCIClient *m_client = nullptr;
   QUrl m_url;
+  std::atomic_bool m_keyed{false};
 };

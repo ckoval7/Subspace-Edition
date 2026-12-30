@@ -8,6 +8,7 @@
 #include "EmulateSplitTransceiver.h"
 #include "HRDTransceiver.h"
 #include "HamlibTransceiver.h"
+#include "TCITransceiver.h"
 
 #if defined(Q_OS_WIN) && ENABLE_OMNIRIG
 #include "JS8_Deprecated/OmniRigTransceiver.h"
@@ -30,7 +31,9 @@ enum // supported non-hamlib radio interfaces
     CommanderId,
     HRDId,
     OmniRigOneId,
-    OmniRigTwoId
+    OmniRigTwoId,
+    TCI1Id,
+    TCI2Id
 };
 }
 
@@ -39,6 +42,7 @@ TransceiverFactory::TransceiverFactory() {
     DXLabSuiteCommanderTransceiver::register_transceivers(&transceivers_,
                                                           CommanderId);
     HRDTransceiver::register_transceivers(&transceivers_, HRDId);
+    TCITransceiver::register_transceivers(&transceivers_, TCI1Id, TCI2Id);
 
 #if defined(Q_OS_WIN) && ENABLE_OMNIRIG
     // OmniRig is ActiveX/COM server so only on Windows
@@ -100,9 +104,10 @@ bool TransceiverFactory::is_flrig(QString const &name) const {
 
 std::unique_ptr<Transceiver>
 TransceiverFactory::create(ParameterPack const &params,
-                           QThread *target_thread) {
+                           QThread *target_thread, TCISession *tci_session) {
     std::unique_ptr<Transceiver> result;
-    switch (supported_transceivers()[params.rig_name].model_number_) {
+    int const model = supported_transceivers()[params.rig_name].model_number_;
+    switch (model) {
     case CommanderId: {
         std::unique_ptr<TransceiverBase> basic_transceiver;
         if (PTT_method_CAT != params.ptt_type) {
@@ -142,6 +147,28 @@ TransceiverFactory::create(ParameterPack const &params,
         result.reset(new HRDTransceiver{
             std::move(basic_transceiver), params.network_port,
             PTT_method_CAT == params.ptt_type, params.audio_source,
+            params.poll_interval});
+        if (target_thread) {
+            result->moveToThread(target_thread);
+        }
+    } break;
+
+    case TCI1Id:
+    case TCI2Id: {
+        std::unique_ptr<TransceiverBase> basic_transceiver;
+        if (PTT_method_CAT != params.ptt_type) {
+            // we start with a dummy HamlibTransceiver object instance that can
+            // support direct PTT
+            basic_transceiver.reset(
+                new HamlibTransceiver{params.ptt_type, params.ptt_port});
+            if (target_thread) {
+                basic_transceiver.get()->moveToThread(target_thread);
+            }
+        }
+
+        result.reset(new TCITransceiver{
+            std::move(basic_transceiver), tci_session, TCI2Id == model ? 1 : 0,
+            params.network_port, PTT_method_CAT == params.ptt_type,
             params.poll_interval});
         if (target_thread) {
             result->moveToThread(target_thread);
