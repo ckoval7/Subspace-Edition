@@ -17,6 +17,7 @@ RUN apt-get update && apt-get install -y \
     qt6-base-dev \
     qt6-multimedia-dev \
     libqt6serialport6-dev \
+    qt6-websockets-dev \
     libqt6svg6-dev \
     # Graphics and math libraries
     libgl1-mesa-dev \

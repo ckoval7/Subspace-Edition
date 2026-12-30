@@ -125,7 +125,7 @@ cmake_dependent_option(
 find_package(Boost 1.74 REQUIRED)
 find_package(FFTW3      REQUIRED COMPONENTS single threads)
 find_package(Hamlib     REQUIRED)
-find_package(Qt6    6.4 REQUIRED COMPONENTS Network SerialPort Sql Widgets)
+find_package(Qt6    6.4 REQUIRED COMPONENTS Network SerialPort Sql WebSockets Widgets)
 
 include_directories(${Boost_INCLUDE_DIRS})
 include_directories(${FFTW3_INCLUDE_DIRS})
@@ -300,6 +300,11 @@ target_sources(
   JS8_Network/MqttClient.cpp
   JS8_Network/PSKReporter.cpp
   JS8_Network/SpotClient.cpp
+  JS8_Network/TCIClient.cpp
+  JS8_Network/TCISession.cpp
+  JS8_Network/TCIStreamFrame.cpp
+  JS8_Network/TciAudioPcm.cpp
+  JS8_Network/TciProtocolHandler.cpp
   JS8_Network/TCPClient.cpp
   JS8_Network/RemoteServer.cpp
   JS8_Transceiver/DXLabSuiteCommanderTransceiver.cpp
@@ -351,6 +356,7 @@ target_link_libraries(
   Qt::Network
   Qt::SerialPort
   Qt::Sql
+  Qt::WebSockets
   Qt::Widgets
 )
 

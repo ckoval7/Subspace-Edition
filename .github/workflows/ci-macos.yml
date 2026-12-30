@@ -100,7 +100,7 @@ jobs:
 
     # [ffmpegdrop 2026-09-09] ffmpeg cache/build/save steps REMOVED.
     # Nothing consumes it: CMakeLists never references ffmpeg/avcodec,
-    # our Qt components are Network SerialPort Sql Widgets (no
+    # our Qt components are Network SerialPort Sql WebSockets Widgets (no
     # Multimedia -- audio is miniaudio), and the configure line below
     # never put local/ffmpeg on CMAKE_PREFIX_PATH, so it was
     # unfindable even in principle. Leftover from the Qt6Multimedia
@@ -206,7 +206,7 @@ jobs:
         host: 'mac'
         target: 'desktop'
         arch: 'clang_64'
-        modules: 'qtserialport'
+        modules: 'qtserialport qtwebsockets'
         archives: 'qtsvg qtdeclarative qtbase'
 
     - name: Build JS8Call
