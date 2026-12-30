@@ -45,6 +45,7 @@ jobs:
           qt6-base:p
           qt6-tools:p
           qt6-serialport:p
+          qt6-websockets:p
           libusb:p
 
     # [2026-12-22] Migrated MINGW64 -> UCRT64. MSYS2 is retiring the
@@ -66,9 +67,10 @@ jobs:
         base=$(qtver qt6-base)
         tools=$(qtver qt6-tools)
         serial=$(qtver qt6-serialport)
-        echo "qt6-base=$base qt6-tools=$tools qt6-serialport=$serial"
-        if [ -z "$base" ] || [ "$base" != "$tools" ] || [ "$base" != "$serial" ]; then
-            echo "::error::Qt packages are not all the same Qt version (base=$base tools=$tools serialport=$serial). The program would not start on Windows."
+        websockets=$(qtver qt6-websockets)
+        echo "qt6-base=$base qt6-tools=$tools qt6-serialport=$serial qt6-websockets=$websockets"
+        if [ -z "$base" ] || [ "$base" != "$tools" ] || [ "$base" != "$serial" ] || [ "$base" != "$websockets" ]; then
+            echo "::error::Qt packages are not all the same Qt version (base=$base tools=$tools serialport=$serial websockets=$websockets). The program would not start on Windows."
             exit 1
         fi
         # every other installed Qt 6 package is listed, and a different

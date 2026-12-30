@@ -25,7 +25,7 @@ Issue the following commands in a terminal window (running `bash` or compatible)
 sudo apt-get update &&
 sudo apt-get install -y build-essential file git cmake \
    libhamlib-dev \
-   qt6-base-dev qt6-multimedia-dev qt6-serialport-dev \
+   qt6-base-dev qt6-multimedia-dev qt6-serialport-dev qt6-websockets-dev \
    libusb-1.0-0-dev libudev-dev libxkbcommon-dev \
    libfftw3-dev libboost1.81-dev
 ```
@@ -46,7 +46,7 @@ Issue the following commands in a terminal window:
 sudo dnf update &&
 sudo dnf install git cmake clang \
   boost-devel fftw-devel libusb1-devel hamlib-devel \
-  qt6-qtbase-devel qt6-qtmultimedia-devel qt6-qtserialport-devel \
+  qt6-qtbase-devel qt6-qtmultimedia-devel qt6-qtserialport-devel qt6-qtwebsockets-devel \
   libudev-devel rpm-build
 ```
 
