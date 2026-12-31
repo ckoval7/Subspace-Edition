@@ -91,6 +91,12 @@ struct TciTxAudioPolicy
 
 Q_DECLARE_METATYPE(TciTxAudioPolicy)
 
+/**
+ * @brief Mono samples a server-paced request asks for, or zero if it can't be
+ * answered from 48 kHz mono audio.
+ */
+int tciMonoSamplesRequested(TciTxAudioPolicy const &policy);
+
 /** @brief Interpret protocol-specific capabilities and determine transmit audio policy. */
 class TciProtocolHandler
 {

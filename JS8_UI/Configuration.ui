@@ -2200,6 +2200,18 @@ both here.</string>
                 </property>
                </widget>
               </item>
+              <item row="2" column="1" colspan="2">
+               <widget class="QCheckBox" name="use_tci_audio_check_box">
+                <property name="toolTip">
+                 <string>Receive and transmit audio over the TCI connection to the
+radio, instead of through sound devices.
+Needs a TCI Client rig on the Radio tab and the CAT PTT method.</string>
+                </property>
+                <property name="text">
+                 <string>Use TCI Audio</string>
+                </property>
+               </widget>
+              </item>
              </layout>
             </widget>
            </item>

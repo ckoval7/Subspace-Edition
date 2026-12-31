@@ -465,7 +465,7 @@ void TCITransceiver::do_ptt(bool on) {
         // Set before the command goes out: if the connection drops now the
         // radio may be keyed.
         session_->setKeyed(true);
-        client_->setPtt(true, false);
+        client_->setPtt(true, session_->txAudio());
         if (!wait_for([](RigState const &s) { return s.ptt; }, ptt_timeout_ms,
                       [this] { client_->queryPtt(); })) {
             client_->setPtt(false, false);

@@ -179,6 +179,8 @@ UI_Constructor::UI_Constructor(QString const &program_info,
     // start audio thread and hook up slots & signals for shutdown management
     // these objects need to be in the audio thread so that invoking
     // their slots is done in a thread safe way
+    m_soundInput->setTciSession(m_config.tci_session());
+    m_soundOutput->setTciSession(m_config.tci_session());
     m_soundOutput->moveToThread(&m_audioThread);
     m_modulator->moveToThread(&m_audioThread);
     m_soundInput->moveToThread(&m_audioThread);

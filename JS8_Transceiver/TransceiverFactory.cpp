@@ -65,6 +65,11 @@ auto TransceiverFactory::CAT_port_type(QString const &name) const
     return supported_transceivers()[name].port_type_;
 }
 
+bool TransceiverFactory::is_tci(QString const &name) const {
+    auto const id = supported_transceivers()[name].model_number_;
+    return TCI1Id == id || TCI2Id == id;
+}
+
 bool TransceiverFactory::has_CAT_PTT(QString const &name) const {
     return supported_transceivers()[name].has_CAT_PTT_ ||
            supported_transceivers()[name].model_number_ > NonHamlibBaseId;

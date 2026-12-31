@@ -14,6 +14,36 @@ TCISession::TCISession(QObject *parent)
     : QObject(parent),
       m_client(new TCIClient(this))
 {
+    connect(m_client, &TCIClient::ready, this, &TCISession::configureAudio);
+}
+
+void TCISession::configureAudio()
+{
+    if (!m_client->isReady() || !(m_rxAudio || m_txAudio))
+        return;
+    // 512 frames is 10.7 ms. The server uses this format for both directions.
+    m_client->configureAudio(48000, 1, 512);
+    if (m_rxAudio)
+        m_client->startRxAudio();
+}
+
+void TCISession::setRxAudio(bool wanted)
+{
+    QMetaObject::invokeMethod(this, [this, wanted] {
+        if (m_rxAudio == wanted)
+            return;
+        m_rxAudio = wanted;
+        if (wanted)
+            configureAudio();
+        else if (m_client->isReady())
+            m_client->stopRxAudio();
+    });
+}
+
+void TCISession::setTxAudio(bool wanted)
+{
+    if (m_txAudio.exchange(wanted) != wanted && wanted)
+        QMetaObject::invokeMethod(this, [this] { configureAudio(); });
 }
 
 QUrl TCISession::serverUrl(QString const &endpoint)

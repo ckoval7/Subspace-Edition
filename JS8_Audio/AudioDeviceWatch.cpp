@@ -41,6 +41,12 @@ void AudioDeviceWatch::setDevices(AudioDeviceInfo const &capture,
         m_timer = new QTimer{this};
         connect(m_timer, &QTimer::timeout, this, &AudioDeviceWatch::poll);
     }
+    // Nothing to watch over TCI, and enumerating would hold up its audio,
+    // which this thread serves.
+    if (capture.isTci() && playback.isTci()) {
+        m_timer->stop();
+        return;
+    }
     m_timer->start(kPollMs);
 }
 
@@ -53,6 +59,7 @@ void AudioDeviceWatch::acknowledge() {
 // hex-encoded miniaudio id, or the description.
 bool AudioDeviceWatch::present(AudioDeviceInfo const &info, bool playback) {
     if (info.isNull()) return true;   // "default": nothing specific to lose
+    if (info.isTci()) return true;    // the rig reports a lost connection
     ma_device_info *playInfos = nullptr, *capInfos = nullptr;
     ma_uint32 playCount = 0, capCount = 0;
     if (ma_context_get_devices(&m_ctx, &playInfos, &playCount, &capInfos,
