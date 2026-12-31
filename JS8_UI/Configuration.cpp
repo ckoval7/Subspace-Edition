@@ -439,6 +439,8 @@ class Configuration::impl final : public QDialog {
     void load_audio_devices(AudioDeviceInfo::Mode, QComboBox *,
                             AudioDeviceInfo *);
     void update_audio_channels(QComboBox const *, QComboBox const *, int, bool);
+    void show_tci_audio(bool);
+    Q_SLOT void on_use_tci_audio_check_box_toggled(bool);
     void load_network_interfaces(CheckableItemComboBox *, QStringList current);
 
     static QAction *attachRequiredIndicator(
@@ -754,6 +756,9 @@ class Configuration::impl final : public QDialog {
     bool pwrBandTxMemory_;
     bool pwrBandTuneMemory_;
 
+    // The devices below stay the sound devices to go back to.
+    bool use_tci_audio_{false};
+
     AudioDeviceInfo audio_input_device_;
     AudioDeviceInfo next_audio_input_device_;
     AudioDevice::Channel audio_input_channel_;
@@ -794,19 +799,19 @@ void Configuration::select_tab(int index) {
 int Configuration::exec() { return m_->exec(); }
 bool Configuration::is_active() const { return m_->isVisible(); }
 
-AudioDeviceInfo const &Configuration::audio_input_device() const {
-    return m_->audio_input_device_;
+AudioDeviceInfo Configuration::audio_input_device() const {
+    return m_->use_tci_audio_ ? AudioDeviceInfo::tci(AudioDeviceInfo::Input)
+                              : m_->audio_input_device_;
 }
 AudioDevice::Channel Configuration::audio_input_channel() const {
-    return m_->audio_input_device_.isTci() ? AudioDevice::Mono
-                                           : m_->audio_input_channel_;
+    return m_->use_tci_audio_ ? AudioDevice::Mono : m_->audio_input_channel_;
 }
-AudioDeviceInfo const &Configuration::audio_output_device() const {
-    return m_->audio_output_device_;
+AudioDeviceInfo Configuration::audio_output_device() const {
+    return m_->use_tci_audio_ ? AudioDeviceInfo::tci(AudioDeviceInfo::Output)
+                              : m_->audio_output_device_;
 }
 AudioDevice::Channel Configuration::audio_output_channel() const {
-    return m_->audio_output_device_.isTci() ? AudioDevice::Mono
-                                            : m_->audio_output_channel_;
+    return m_->use_tci_audio_ ? AudioDevice::Mono : m_->audio_output_channel_;
 }
 AudioDeviceInfo const &Configuration::notification_audio_output_device() const {
     return m_->notification_audio_output_device_;
@@ -1525,6 +1530,8 @@ Configuration::impl::impl(Configuration *self, QDir const &temp_directory,
     connect(
         ui_->sound_input_combo_box, &LazyFillComboBox::about_to_show_popup,
         [this]() {
+            if (ui_->use_tci_audio_check_box->isChecked())
+                return;
             QGuiApplication::setOverrideCursor(QCursor{Qt::WaitCursor});
 
             load_audio_devices(AudioDeviceInfo::Input,
@@ -1541,6 +1548,8 @@ Configuration::impl::impl(Configuration *self, QDir const &temp_directory,
 
     connect(ui_->sound_output_combo_box, &LazyFillComboBox::about_to_show_popup,
             [this]() {
+                if (ui_->use_tci_audio_check_box->isChecked())
+                    return;
                 QGuiApplication::setOverrideCursor(QCursor{Qt::WaitCursor});
 
                 load_audio_devices(AudioDeviceInfo::Output,
@@ -2360,6 +2369,13 @@ void Configuration::impl::initialize_models() {
     table->resizeRowsToContents();
     table->resizeColumnsToContents();
 
+    {
+        // Not a click: what the lists show is not a choice to remember.
+        QSignalBlocker const block{ui_->use_tci_audio_check_box};
+        ui_->use_tci_audio_check_box->setChecked(use_tci_audio_);
+        show_tci_audio(use_tci_audio_);
+    }
+
     set_rig_invariants();
 }
 
@@ -2681,6 +2697,19 @@ void Configuration::impl::read_settings() {
             .toString();
     rig_is_dummy_ =
         TransceiverFactory::basic_transceiver_name_ == rig_params_.rig_name;
+
+    // WSJT-X's name for a TCI "device"; early TCI test builds saved it here
+    // as well.
+    for (auto const *const key : {"SoundInName", "SoundOutName"}) {
+        if (settings_->value(key).toString() ==
+            AudioDeviceInfo::tci(AudioDeviceInfo::Input).description) {
+            settings_->setValue("TCIAudio", true);
+            settings_->remove(key);
+        }
+    }
+    use_tci_audio_ = settings_->value("TCIAudio", false).toBool() &&
+                     transceiver_factory_.is_tci(rig_params_.rig_name);
+
     rig_params_.network_port = settings_->value("CATNetworkPort").toString();
     rig_params_.usb_port = settings_->value("CATUSBPort").toString();
     rig_params_.serial_port = settings_->value("CATSerialPort").toString();
@@ -2940,6 +2969,7 @@ void Configuration::impl::write_settings() {
     settings_->setValue("TxDelay", txDelay_);
     settings_->setValue("PTTMethod", QVariant::fromValue(rig_params_.ptt_type));
     settings_->setValue("PTTport", rig_params_.ptt_port);
+    settings_->setValue("TCIAudio", use_tci_audio_);
     settings_->setValue("SaveDir", save_directory_.absolutePath());
     if (!audio_input_device_.isNull()) {
         settings_->setValue("SoundInName", audio_input_device_.description);
@@ -3137,6 +3167,11 @@ void Configuration::impl::set_rig_invariants() {
     ui_->report_tx_meters_check_box->setEnabled(meters_ok);
     if (!meters_ok)
         ui_->report_tx_meters_check_box->setChecked(false);
+
+    bool const tci_ok = transceiver_factory_.is_tci(rig);
+    ui_->use_tci_audio_check_box->setEnabled(tci_ok);
+    if (!tci_ok)
+        ui_->use_tci_audio_check_box->setChecked(false);
 
     auto port_type = transceiver_factory_.CAT_port_type(rig);
 
@@ -3395,23 +3430,12 @@ bool Configuration::impl::validate() {
     auto ptt_method = static_cast<TransceiverFactory::PTTMethod>(
         ui_->PTT_method_button_group->checkedId());
 
-    auto const uses_tci = [](QComboBox const *combo_box) {
-        return combo_box->currentData().value<AudioDeviceInfo>().isTci();
-    };
-    bool const tci_output = uses_tci(ui_->sound_output_combo_box);
-    if ((tci_output || uses_tci(ui_->sound_input_combo_box)) &&
-        !transceiver_factory_.is_tci(ui_->rig_combo_box->currentText())) {
-        find_tab(ui_->sound_input_combo_box);
+    if (ui_->use_tci_audio_check_box->isChecked() &&
+        ptt_method != TransceiverFactory::PTT_method_CAT) {
+        find_tab(ui_->PTT_CAT_radio_button);
         JS8MessageBox::critical_message(
-            this, tr("TCI audio needs a TCI Client rig. Choose one on the "
-                     "Radio tab, or choose a sound device here."));
-        return false;
-    }
-    if (tci_output && ptt_method != TransceiverFactory::PTT_method_CAT) {
-        find_tab(ui_->sound_output_combo_box);
-        JS8MessageBox::critical_message(
-            this, tr("TCI audio output needs the CAT PTT method: the radio "
-                     "takes the audio only when keyed over TCI."));
+            this, tr("TCI audio needs the CAT PTT method: the radio takes "
+                     "the audio only when keyed over TCI."));
         return false;
     }
 
@@ -3584,37 +3608,46 @@ void Configuration::impl::accept() {
         TransceiverFactory::basic_transceiver_name_ == rig_params_.rig_name;
 
     if (auto const &selected_device =
-            ui_->sound_input_combo_box->currentData().value<AudioDeviceInfo>();
-        selected_device != next_audio_input_device_) {
-        next_audio_input_device_ = selected_device;
-    }
-
-    if (auto const &selected_device =
-            ui_->sound_output_combo_box->currentData().value<AudioDeviceInfo>();
-        selected_device != next_audio_output_device_) {
-        next_audio_output_device_ = selected_device;
-    }
-
-    if (auto const &selected_device =
             ui_->notification_sound_output_combo_box->currentData()
                 .value<AudioDeviceInfo>();
         selected_device != next_notification_audio_output_device_) {
         next_notification_audio_output_device_ = selected_device;
     }
 
-    if (auto const selected_channel = static_cast<AudioDevice::Channel>(
-            ui_->sound_input_channel_combo_box->currentIndex());
-        selected_channel != next_audio_input_channel_) {
-        next_audio_input_channel_ = selected_channel;
+    bool const use_tci_audio = ui_->use_tci_audio_check_box->isChecked();
+    if (use_tci_audio != use_tci_audio_) {
+        use_tci_audio_ = use_tci_audio;
+        restart_sound_input_device_ = true;
+        restart_sound_output_device_ = true;
     }
-    Q_ASSERT(next_audio_input_channel_ <= AudioDevice::Right);
 
-    if (auto const selected_channel = static_cast<AudioDevice::Channel>(
-            ui_->sound_output_channel_combo_box->currentIndex());
-        selected_channel != next_audio_output_channel_) {
-        next_audio_output_channel_ = selected_channel;
+    if (!use_tci_audio) { // else the lists don't show the sound devices
+        if (auto const &selected_device =
+                ui_->sound_input_combo_box->currentData().value<AudioDeviceInfo>();
+            selected_device != next_audio_input_device_) {
+            next_audio_input_device_ = selected_device;
+        }
+
+        if (auto const &selected_device =
+                ui_->sound_output_combo_box->currentData().value<AudioDeviceInfo>();
+            selected_device != next_audio_output_device_) {
+            next_audio_output_device_ = selected_device;
+        }
+
+        if (auto const selected_channel = static_cast<AudioDevice::Channel>(
+                ui_->sound_input_channel_combo_box->currentIndex());
+            selected_channel != next_audio_input_channel_) {
+            next_audio_input_channel_ = selected_channel;
+        }
+        Q_ASSERT(next_audio_input_channel_ <= AudioDevice::Right);
+
+        if (auto const selected_channel = static_cast<AudioDevice::Channel>(
+                ui_->sound_output_channel_combo_box->currentIndex());
+            selected_channel != next_audio_output_channel_) {
+            next_audio_output_channel_ = selected_channel;
+        }
+        Q_ASSERT(next_audio_output_channel_ <= AudioDevice::Both);
     }
-    Q_ASSERT(next_audio_output_channel_ <= AudioDevice::Both);
 
     if (audio_input_device_ != next_audio_input_device_ ||
         next_audio_input_device_.isNull()) {
@@ -5014,14 +5047,6 @@ Configuration::impl::find_audio_device(AudioDeviceInfo::Mode const mode,
                                        QComboBox * const combo_box,
                                        QString const & device_name)
 {
-    if (auto const tci = AudioDeviceInfo::tci(mode);
-        device_name == tci.description &&
-        combo_box != ui_->notification_sound_output_combo_box) {
-        combo_box->insertItem(0, tci.description, QVariant::fromValue(tci));
-        combo_box->setCurrentIndex(0);
-        return tci;
-    }
-
     if (device_name.size()) {
         Q_EMIT self_->enumerating_audio_devices();
 
@@ -5057,9 +5082,7 @@ Configuration::impl::load_audio_devices(AudioDeviceInfo::Mode const mode,
     Q_EMIT self_->enumerating_audio_devices();
 
     int current_index = -1;
-    auto devices = enumerate_miniaudio_devices(mode);
-    if (combo_box != ui_->notification_sound_output_combo_box)
-        devices.append({AudioDeviceInfo::tci(mode)});
+    auto const devices = enumerate_miniaudio_devices(mode);
     for (auto const & d : devices) {
         qCDebug(configuration_js8)
             << "Configuration::impl::load_audio_devices"
@@ -5097,6 +5120,47 @@ Configuration::impl::update_audio_channels(
     model->item(AudioDevice::Left)->setEnabled(stereo);
     model->item(AudioDevice::Right)->setEnabled(stereo);
     model->item(AudioDevice::Both)->setEnabled(stereo && allow_both);
+}
+
+// Make TCI audio the only choice in the sound input and output lists, or put
+// the sound devices back.
+void Configuration::impl::show_tci_audio(bool const tci) {
+    auto const show = [tci](QComboBox *devices, QComboBox *channels,
+                            AudioDeviceInfo const &sound_device,
+                            AudioDevice::Channel const sound_channel) {
+        if (!tci && !devices->itemData(0).value<AudioDeviceInfo>().isTci())
+            return; // already showing them
+
+        auto const &device =
+            tci ? AudioDeviceInfo::tci(sound_device.mode) : sound_device;
+        devices->clear();
+        if (!device.isNull())
+            devices->addItem(device.description, QVariant::fromValue(device));
+        channels->setCurrentIndex(tci ? AudioDevice::Mono : sound_channel);
+    };
+    show(ui_->sound_input_combo_box, ui_->sound_input_channel_combo_box,
+         next_audio_input_device_, next_audio_input_channel_);
+    show(ui_->sound_output_combo_box, ui_->sound_output_channel_combo_box,
+         next_audio_output_device_, next_audio_output_channel_);
+}
+
+void Configuration::impl::on_use_tci_audio_check_box_toggled(bool checked) {
+    // Remember what was selected, to bring it back when unchecked.
+    auto const keep = [](QComboBox const *devices, QComboBox const *channels,
+                         AudioDeviceInfo &device, AudioDevice::Channel &channel) {
+        auto const selected = devices->currentData().value<AudioDeviceInfo>();
+        if (selected.isNull() || selected.isTci())
+            return;
+        device = selected;
+        channel = static_cast<AudioDevice::Channel>(channels->currentIndex());
+    };
+    if (checked) {
+        keep(ui_->sound_input_combo_box, ui_->sound_input_channel_combo_box,
+             next_audio_input_device_, next_audio_input_channel_);
+        keep(ui_->sound_output_combo_box, ui_->sound_output_channel_combo_box,
+             next_audio_output_device_, next_audio_output_channel_);
+    }
+    show_tci_audio(checked);
 }
 
 void Configuration::impl::find_tab(QWidget *target) {
