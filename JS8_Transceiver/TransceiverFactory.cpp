@@ -92,9 +92,11 @@ bool TransceiverFactory::has_asynchronous_CAT(QString const &name) const {
 // problem radios, hrd, DX lab"] Transmit meters only through Hamlib's own
 // rig back-ends: not FLRig, not "None" (Hamlib's dummy), not the non-Hamlib
 // interfaces (DX Lab Commander, HRD, OmniRig). A rig that once failed a
-// reading is refused by Configuration (meters_failed), per rig.
+// reading is refused by Configuration (meters_failed), per rig. TCI servers
+// send the meters by themselves.
 bool TransceiverFactory::can_read_tx_meters(QString const &name) const {
     if (!supported_transceivers().contains(name)) return false;
+    if (is_tci(name)) return true;
     int const model = supported_transceivers()[name].model_number_;
     return model < NonHamlibBaseId && !is_flrig(name) &&
            RIG_MODEL_DUMMY != model;

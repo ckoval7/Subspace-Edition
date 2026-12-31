@@ -14,6 +14,7 @@
 #include <QThread>
 #include <QVersionNumber>
 
+#include <cmath>
 
 #include <QLoggingCategory>
 
@@ -248,6 +249,13 @@ void TCIClient::setPtt(bool enabled, bool tciAudio)
 void TCIClient::queryPtt()
 {
     sendText(QStringLiteral("trx:%1;").arg(receiver_.load()));
+}
+
+void TCIClient::setTxMeters(bool enabled)
+{
+    // The interval in ms: at least one new report for each poll.
+    sendText(enabled ? QStringLiteral("tx_sensors_enable:true,500;")
+                     : QStringLiteral("tx_sensors_enable:false;"));
 }
 
 void TCIClient::setReceiverEnabled(int receiver, bool enabled)
@@ -952,6 +960,31 @@ void TCIClient::parseCommand(const QString &name, const QStringList &args)
 
             if (!mode.isEmpty())
                 emit modeChanged(mode);
+        }
+
+        return;
+    }
+
+    if (name == "tx_sensors") {
+        // receiver, microphone dBm, RMS watts, peak watts, SWR
+        QStringList values = args;
+
+        // Thetis writes the numbers in the format of its Windows language:
+        // with decimal commas each one arrives as two arguments.
+        if (values.size() == 9) {
+            values = {args.at(0)};
+            for (int i = 1; i < 9; i += 2)
+                values << args.at(i) + '.' + args.at(i + 1);
+        }
+
+        if (values.size() == 5 && isForReceiver(values)) {
+            bool wattsOk = false;
+            const float watts = values.at(2).toFloat(&wattsOk);
+            bool swrOk = false;
+            const float swr = values.at(4).toFloat(&swrOk);
+
+            if (wattsOk && swrOk && std::isfinite(watts) && std::isfinite(swr))
+                Q_EMIT txMetersChanged(watts, swr);
         }
 
         return;

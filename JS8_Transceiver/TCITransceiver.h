@@ -68,6 +68,7 @@ class TCITransceiver final : public PollingTransceiver {
     bool set_split(bool);
     void set_mode(MODE);
     void confirm_before_keying();
+    void watch_meters(bool);
     void watch_client();
     void unwatch_client();
     void connection_lost(QString const &reason);
@@ -85,6 +86,7 @@ class TCITransceiver final : public PollingTransceiver {
 
     bool open_{false};         // do_start() has begun, do_stop() not run
     bool started_{false};      // do_start() completed
+    bool meters_on_{false};    // the server is sending transmit meters
     bool enabled_rx2_{false};  // RX2 was off and we turned it on
     Frequency rx_target_{0};   // where VFO A must be to key
     Frequency tx_target_{0};   // where VFO B must be to key, 0 = no split
