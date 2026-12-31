@@ -82,6 +82,8 @@ struct TCITransceiver::RigState {
     QString mode;
     bool ptt_known{false};
     bool ptt{false};
+    float watts{-1.f}; // of this transmission, -1 = no report yet
+    float swr{-1.f};
 };
 
 void TCITransceiver::register_transceivers(
@@ -182,6 +184,13 @@ void TCITransceiver::watch_client() {
                            s.ptt_known = true;
                        });
                    }, direct)
+        << connect(client_, &TCIClient::txMetersChanged, client_,
+                   [store](float watts, float swr) {
+                       store([=](RigState &s) {
+                           s.watts = watts;
+                           s.swr = swr;
+                       });
+                   }, direct)
         // A loss is acted on at once, not at the next poll. Registered after
         // the handlers above, so the reason is already stored.
         << connect(client_, &TCIClient::error, this,
@@ -245,6 +254,7 @@ int TCITransceiver::do_start() {
     unwatch_client();
     watch_client();
     open_ = true;
+    meters_on_ = false;
     rx_target_ = tx_target_ = 0;
 
     client_->setReceiver(receiver_);
@@ -446,22 +456,38 @@ void TCITransceiver::confirm_before_keying() {
     }
 }
 
+// The server sends the meters by itself, so unlike CAT they cost no reads
+// while keyed and can follow the whole transmission.
+void TCITransceiver::watch_meters(bool on) {
+    if (on) {
+        QMutexLocker lock{&rig_->mutex};
+        rig_->watts = rig_->swr = -1.f;
+    }
+    if (on != meters_on_) client_->setTxMeters(on);
+    meters_on_ = on;
+}
+
 void TCITransceiver::do_ptt(bool on) {
     TRACE_CAT("TCITransceiver", on);
 
     if (!use_for_ptt_) {
-        if (on) confirm_before_keying();
+        if (on) {
+            confirm_before_keying();
+            watch_meters(meters_wanted());
+        }
         if (wrapped_) {
             TransceiverState next{wrapped_->state()};
             next.ptt(on);
             wrapped_->set(next, 0);
         }
+        if (!on) watch_meters(false);
         update_PTT(on);
         return;
     }
 
     if (on) {
         confirm_before_keying();
+        watch_meters(meters_wanted());
         // Set before the command goes out: if the connection drops now the
         // radio may be keyed.
         session_->setKeyed(true);
@@ -482,6 +508,7 @@ void TCITransceiver::do_ptt(bool on) {
                       unkey))
             throw error{tr("The radio did not stop transmitting")};
         session_->setKeyed(false);
+        watch_meters(false);
     }
     update_PTT(on);
 }
@@ -502,6 +529,7 @@ void TCITransceiver::poll() {
         update_other_frequency(rig_->split ? rig_->vfo_b : 0);
         update_mode(to_mode(rig_->mode));
         if (use_for_ptt_) update_PTT(rig_->ptt);
+        if (meters_on_ && state().ptt()) update_meters(rig_->watts, rig_->swr);
     }
 
     // Changes are pushed to us, but a server may drop a report (Thetis

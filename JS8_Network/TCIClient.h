@@ -88,6 +88,9 @@ public:
   /** @brief Request the current transmit state. */
   void queryPtt();
 
+  /** @brief Switch the server's transmit meter reports on or off. */
+  void setTxMeters(bool enabled);
+
   /** @brief Switch a receiver on or off (0 = RX1, 1 = RX2). */
   void setReceiverEnabled(int receiver, bool enabled);
   /** @brief Request whether a receiver is on. */
@@ -167,6 +170,8 @@ signals:
   void modeChanged(QString mode);
   /** @brief Report the server transmit state. */
   void pttChanged(bool enabled);
+  /** @brief Report the transmit power in watts and the SWR. */
+  void txMetersChanged(float watts, float swr);
   /** @brief Report the radio being started or stopped in the server program. */
   void radioRunningChanged(bool running);
   /** @brief Report any receiver, not only the selected one, being on or off. */

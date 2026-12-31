@@ -28,6 +28,7 @@ struct SimRadio {
     bool obey_split{true};
     bool obey_ptt{true};
     bool push{true}; // false: changes are only seen by asking
+    QString meters;  // what tx_sensors_enable was last given
     QStringList sets; // commands that change something, in order
 
     SimRadio() {
@@ -93,6 +94,8 @@ struct SimRadio {
                 rx2 = a[1] == "true";
             }
             say("rx_enable:1," + b(rx2));
+        } else if (verb == "tx_sensors_enable") {
+            meters = rx;
         }
     }
 };
@@ -211,6 +214,43 @@ class TciTransceiverTest final : public QObject {
         bench.set(want(14074000));
         QTRY_VERIFY(!radio.ptt);
         QCOMPARE(radio.sets.last(), QString("trx:0,false"));
+    }
+
+    void metersOnlyWhileKeyedAndWanted() {
+        SimRadio radio;
+        OPEN(radio, bench);
+        bench.set(want(14074000, 0, true)); // no phone connected
+        QTRY_VERIFY(bench.updates.last().ptt());
+        QVERIFY(radio.meters.isEmpty());
+        bench.set(want(14074000));
+        QTRY_VERIFY(!bench.updates.last().ptt());
+
+        State keyed = want(14074000, 0, true);
+        keyed.want_meters(true);
+        bench.set(keyed);
+        QTRY_VERIFY(bench.updates.last().ptt());
+        QCOMPARE(radio.meters, QString("true"));
+        QCOMPARE(bench.updates.last().tx_power_w(), -1.f);
+        radio.say("tx_sensors:1,-20.0,1.0,1.0,9.9"); // the other receiver
+        radio.say("tx_sensors:0,-20.0,48.5,48.5,1.3");
+        QTRY_COMPARE(bench.updates.last().tx_power_w(), 48.5f);
+        QCOMPARE(bench.updates.last().swr(), 1.3f);
+        // decimal commas, and a later reading replaces the first
+        radio.say("tx_sensors:0,-20,0,50,2,50,2,1,5");
+        QTRY_COMPARE(bench.updates.last().tx_power_w(), 50.2f);
+        QCOMPARE(bench.updates.last().swr(), 1.5f);
+
+        bench.set(want(14074000));
+        QTRY_VERIFY(!bench.updates.last().ptt());
+        QTRY_COMPARE(radio.meters, QString("false"));
+
+        // the next transmission does not start with the old reading
+        qsizetype const before = bench.updates.size();
+        bench.set(keyed);
+        QTRY_VERIFY(bench.updates.last().ptt());
+        for (auto i = before; i < bench.updates.size(); ++i)
+            if (bench.updates[i].ptt())
+                QCOMPARE(bench.updates[i].tx_power_w(), -1.f);
     }
 
     void splitTransmission() {
