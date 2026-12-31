@@ -270,6 +270,11 @@ void TCIClient::queryReceiverEnabled(int receiver)
     sendText(QStringLiteral("rx_enable:%1;").arg(receiver));
 }
 
+void TCIClient::setRxLevel(int dB)
+{
+    rx_gain_ = std::pow(10.0, dB / 20.0);
+}
+
 void TCIClient::configureAudio(int sampleRate, int channels, int samplesPerFrame)
 {
     if (QThread::currentThread() != thread()) {
@@ -603,7 +608,7 @@ void TCIClient::onBinaryMessageReceived(QByteArray const &message)
     }
 
     QByteArray const monoInt16 =
-    TciAudioPcm::decodeToMonoInt16(frame);
+    TciAudioPcm::decodeToMonoInt16(frame, rx_gain_);
 
     if (monoInt16.isEmpty())
         return;

@@ -2200,7 +2200,7 @@ both here.</string>
                 </property>
                </widget>
               </item>
-              <item row="2" column="1" colspan="2">
+              <item row="2" column="1">
                <widget class="QCheckBox" name="use_tci_audio_check_box">
                 <property name="toolTip">
                  <string>Receive and transmit audio over the TCI connection to the
@@ -2209,6 +2209,33 @@ Needs a TCI Client rig on the Radio tab and the CAT PTT method.</string>
                 </property>
                 <property name="text">
                  <string>Use TCI Audio</string>
+                </property>
+               </widget>
+              </item>
+              <item row="2" column="2">
+               <widget class="QSpinBox" name="tci_rx_level_spin_box">
+                <property name="toolTip">
+                 <string>Level of the audio received over TCI.
+0 dB is the level the radio sends. Lower it if the
+input level meter reads too high.</string>
+                </property>
+                <property name="accessibleName">
+                 <string>TCI receive audio level</string>
+                </property>
+                <property name="alignment">
+                 <set>Qt::AlignmentFlag::AlignCenter</set>
+                </property>
+                <property name="prefix">
+                 <string>Rx </string>
+                </property>
+                <property name="suffix">
+                 <string> dB</string>
+                </property>
+                <property name="minimum">
+                 <number>-50</number>
+                </property>
+                <property name="maximum">
+                 <number>0</number>
                 </property>
                </widget>
               </item>
@@ -4371,6 +4398,8 @@ soundcard changes</string>
   <tabstop>sound_input_channel_combo_box</tabstop>
   <tabstop>sound_output_combo_box</tabstop>
   <tabstop>sound_output_channel_combo_box</tabstop>
+  <tabstop>use_tci_audio_check_box</tabstop>
+  <tabstop>tci_rx_level_spin_box</tabstop>
   <tabstop>save_path_select_push_button</tabstop>
   <tabstop>checkBoxPwrBandTxMemory</tabstop>
   <tabstop>checkBoxPwrBandTuneMemory</tabstop>

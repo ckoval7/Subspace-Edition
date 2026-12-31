@@ -175,6 +175,22 @@ class TciAudioTest final : public QObject {
         QVERIFY(started);
     }
 
+    void receiveLevel() {
+        Bench b;
+        b.listen();
+        b.connect();
+        b.session->client()->setRxLevel(-20);
+        QTRY_COMPARE(b.count("audio_start"), 1);
+        b.server.send_binary(audio({0.5f, 2.0f})); // 2.0 would clip at 0 dB
+        QTRY_COMPARE(b.sink.samples().size(), 2);
+        QVERIFY(qAbs(b.sink.samples()[0] - 1638) < 2);
+        QVERIFY(qAbs(b.sink.samples()[1] - 6554) < 2);
+        b.session->client()->setRxLevel(0); // takes effect while running
+        b.server.send_binary(audio({0.5f}));
+        QTRY_COMPARE(b.sink.samples().size(), 3);
+        QVERIFY(qAbs(b.sink.samples()[2] - 16384) < 2);
+    }
+
     void startsWhenAlreadyConnected() {
         Bench b;
         b.connect();
