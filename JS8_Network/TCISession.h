@@ -65,13 +65,30 @@ public:
   void setKeyed(bool keyed) { m_keyed = keyed; }
 
   /**
+   * @brief Ask for receive audio, now and after every reconnection. From
+   * any thread; the audio arrives as TCIClient::rxAudioFrame.
+   */
+  void setRxAudio(bool wanted);
+
+  /**
+   * @brief Whether transmit audio goes over this connection, so that keying
+   * asks the server to take it from here. From any thread.
+   */
+  void setTxAudio(bool wanted);
+  bool txAudio() const { return m_txAudio; }
+
+  /**
    * @brief Read the selected URL on the session thread.
    * @return The selected endpoint, or an empty URL if none is selected.
    */
   QUrl url() const { return m_url; }
 
 private:
+  void configureAudio();
+
   TCIClient *m_client = nullptr;
   QUrl m_url;
   std::atomic_bool m_keyed{false};
+  bool m_rxAudio = false; // session thread
+  std::atomic_bool m_txAudio{false};
 };

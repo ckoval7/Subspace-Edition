@@ -11,6 +11,9 @@
 
 #include <atomic>
 
+class TCISession;
+struct TciTxAudioPolicy;
+
 class QIODevice;
 
 // Streams audio samples from a QIODevice source (the Modulator) to the
@@ -38,6 +41,9 @@ class SoundOutput : public QObject {
         : m_tag("[" + tag + "]") {}
 
     ~SoundOutput() override;
+
+    // Where AudioDeviceInfo::tci() audio goes. Call before setFormat().
+    void        setTciSession(TCISession * session) { m_tci = session; }
 
     qreal       attenuation() const;
     AudioFormat format() const { return m_format; }
@@ -80,6 +86,14 @@ class SoundOutput : public QObject {
                                void const * pInput,
                                ma_uint32 frameCount);
     void onPlayback(void * pOutput, ma_uint32 frameCount);
+    // Fill `out` from the source, padded with silence, at our volume.
+    void readSource(char * out, qint64 totalBytes);
+    // The TCI server asks for each block while it transmits; between
+    // transmissions nothing is pulled. Runs on this object's thread.
+    void onTciRequest(TciTxAudioPolicy const & policy);
+
+    TCISession *    m_tci        = nullptr;  // outlives the audio thread
+    bool            m_tciActive  = false;
 
     void teardown();   // ma_device_uninit guard
     bool buildAndStart(QIODevice * source);

@@ -6,11 +6,15 @@
 #include "JS8_Audio/AudioDeviceInfo.h"
 #include "JS8_Audio/miniaudio/miniaudio.h"
 
+#include <QElapsedTimer>
 #include <QObject>
 #include <QPointer>
 #include <QString>
 
 #include <atomic>
+
+class QTimer;
+class TCISession;
 
 // Captures audio samples from the system's selected input device and
 // pushes them into an AudioDevice (QIODevice) sink — typically the
@@ -35,6 +39,9 @@ class SoundInput : public QObject {
     SoundInput(QObject *parent = nullptr) : QObject{parent}, m_sink{nullptr} {}
 
     ~SoundInput();
+
+    // Where AudioDeviceInfo::tci() audio comes from. Call before start().
+    void setTciSession(TCISession *session) { m_tci = session; }
 
     // sink must exist from the start call until the next start call or
     // stop call
@@ -71,6 +78,18 @@ class SoundInput : public QObject {
                                void const * pInput,
                                ma_uint32 frameCount);
     void onCapture(void const * pInput, ma_uint32 frameCount);
+
+    // TCI audio. Everything here runs on this object's thread.
+    void startTci();
+    void onTciAudio(QByteArray const & pcm);
+    void fillTciTransmitGap();
+
+    TCISession * m_tci = nullptr;   // outlives the audio thread
+    bool m_tciActive = false;
+    bool m_tciSync = false;         // position the sink at the next frame
+    bool m_tciTransmitting = false; // as reported by the server
+    QTimer * m_tciGapTimer = nullptr;
+    QElapsedTimer m_tciLastWrite;
 
     // Heap-owned so a wedged ma_device_uninit (miniaudio/PulseAudio worker
     // stuck in ppoll after a device re-enumeration) can be handed off to a

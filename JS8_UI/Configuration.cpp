@@ -798,17 +798,20 @@ AudioDeviceInfo const &Configuration::audio_input_device() const {
     return m_->audio_input_device_;
 }
 AudioDevice::Channel Configuration::audio_input_channel() const {
-    return m_->audio_input_channel_;
+    return m_->audio_input_device_.isTci() ? AudioDevice::Mono
+                                           : m_->audio_input_channel_;
 }
 AudioDeviceInfo const &Configuration::audio_output_device() const {
     return m_->audio_output_device_;
 }
 AudioDevice::Channel Configuration::audio_output_channel() const {
-    return m_->audio_output_channel_;
+    return m_->audio_output_device_.isTci() ? AudioDevice::Mono
+                                            : m_->audio_output_channel_;
 }
 AudioDeviceInfo const &Configuration::notification_audio_output_device() const {
     return m_->notification_audio_output_device_;
 }
+TCISession *Configuration::tci_session() const { return m_->tci_session_; }
 bool Configuration::notifications_enabled() const {
     return m_->enable_notifications_;
 }
@@ -3391,6 +3394,27 @@ bool Configuration::impl::validate() {
 
     auto ptt_method = static_cast<TransceiverFactory::PTTMethod>(
         ui_->PTT_method_button_group->checkedId());
+
+    auto const uses_tci = [](QComboBox const *combo_box) {
+        return combo_box->currentData().value<AudioDeviceInfo>().isTci();
+    };
+    bool const tci_output = uses_tci(ui_->sound_output_combo_box);
+    if ((tci_output || uses_tci(ui_->sound_input_combo_box)) &&
+        !transceiver_factory_.is_tci(ui_->rig_combo_box->currentText())) {
+        find_tab(ui_->sound_input_combo_box);
+        JS8MessageBox::critical_message(
+            this, tr("TCI audio needs a TCI Client rig. Choose one on the "
+                     "Radio tab, or choose a sound device here."));
+        return false;
+    }
+    if (tci_output && ptt_method != TransceiverFactory::PTT_method_CAT) {
+        find_tab(ui_->sound_output_combo_box);
+        JS8MessageBox::critical_message(
+            this, tr("TCI audio output needs the CAT PTT method: the radio "
+                     "takes the audio only when keyed over TCI."));
+        return false;
+    }
+
     if (ptt_method == TransceiverFactory::PTT_method_DTR ||
         ptt_method == TransceiverFactory::PTT_method_RTS) {
         const auto ptt_port = ui_->PTT_port_combo_box->currentText();
@@ -4990,6 +5014,14 @@ Configuration::impl::find_audio_device(AudioDeviceInfo::Mode const mode,
                                        QComboBox * const combo_box,
                                        QString const & device_name)
 {
+    if (auto const tci = AudioDeviceInfo::tci(mode);
+        device_name == tci.description &&
+        combo_box != ui_->notification_sound_output_combo_box) {
+        combo_box->insertItem(0, tci.description, QVariant::fromValue(tci));
+        combo_box->setCurrentIndex(0);
+        return tci;
+    }
+
     if (device_name.size()) {
         Q_EMIT self_->enumerating_audio_devices();
 
@@ -5025,7 +5057,9 @@ Configuration::impl::load_audio_devices(AudioDeviceInfo::Mode const mode,
     Q_EMIT self_->enumerating_audio_devices();
 
     int current_index = -1;
-    auto const devices = enumerate_miniaudio_devices(mode);
+    auto devices = enumerate_miniaudio_devices(mode);
+    if (combo_box != ui_->notification_sound_output_combo_box)
+        devices.append({AudioDeviceInfo::tci(mode)});
     for (auto const & d : devices) {
         qCDebug(configuration_js8)
             << "Configuration::impl::load_audio_devices"

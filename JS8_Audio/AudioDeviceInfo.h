@@ -24,6 +24,14 @@ struct AudioDeviceInfo
 
     bool isNull() const { return id.isEmpty(); }
 
+    // Audio carried by the TCI rig connection instead of a sound device.
+    // Named as in WSJT-X. The id can't collide with a hex-encoded one.
+    static AudioDeviceInfo tci(Mode const mode)
+    {
+        return {QByteArrayLiteral("tci"), QStringLiteral("TCI audio"), mode};
+    }
+    bool isTci() const { return id == "tci"; }
+
     bool operator==(AudioDeviceInfo const & rhs) const
     {
         return id == rhs.id && mode == rhs.mode;

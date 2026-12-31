@@ -15,6 +15,7 @@
 
 #include "JS8_Audio/AudioDeviceInfo.h"
 
+class TCISession;
 class QSettings;
 class QWidget;
 class QString;
@@ -84,6 +85,7 @@ class Configuration final : public QObject {
     AudioDeviceInfo const &audio_output_device() const;
     AudioDevice::Channel audio_output_channel() const;
     AudioDeviceInfo const &notification_audio_output_device() const;
+    TCISession *tci_session() const; // carries AudioDeviceInfo::tci() audio
 
     bool notifications_enabled() const;
     QString notification_path(const QString &key) const;

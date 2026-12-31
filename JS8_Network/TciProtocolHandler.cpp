@@ -347,13 +347,34 @@ TciTxAudioPolicy TciProtocolUnknownHandler::deriveTxAudioPolicy(TciServerInfo co
                                                                 TciCapabilities const &capabilities) const
 {
     Q_UNUSED(serverInfo);
-    Q_UNUSED(capabilities);
 
-    /*
-     * Unknown future protocols should not silently get new TX behavior.
-     * For this observe-only pass, leave the existing client-paced path alone.
-     */
+    // A request describes itself, whatever the version.
+    if (capabilities.txChronoSeen) {
+        TciTxAudioPolicy policy = chrono_policy_from_observed_audio(capabilities);
+        policy.sampleCountMeaning =
+            TciTxAudioPolicy::SampleCountMeaning::TotalSampleValues;
+        return policy;
+    }
+
     return default_push_int16_policy();
+}
+
+int tciMonoSamplesRequested(TciTxAudioPolicy const &policy)
+{
+    if (policy.timing != TciTxAudioPolicy::Timing::ChronoDriven ||
+        policy.sampleRate != 48000 ||
+        (policy.channels != 1 && policy.channels != 2) ||
+        policy.samplesPerFrame <= 0 || policy.samplesPerFrame > 96000 ||
+        policy.sampleType > TCIStream::FLOAT32)
+        return 0;
+
+    if (policy.sampleCountMeaning ==
+        TciTxAudioPolicy::SampleCountMeaning::FramesPerChannel)
+        return policy.samplesPerFrame;
+
+    return policy.samplesPerFrame % policy.channels
+               ? 0
+               : policy.samplesPerFrame / policy.channels;
 }
 
 QString tciSampleTypeName(quint32 sampleType)

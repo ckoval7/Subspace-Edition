@@ -5,6 +5,7 @@
 #include "SoundOutput.h"
 
 #include "JS8_Audio/AudioDeviceReaper.h"
+#include "JS8_Network/TCISession.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -125,9 +126,15 @@ SoundOutput::onPlayback(void * pOutput, ma_uint32 frameCount)
     }
     m_lastCallbackMs.store(nowMs, std::memory_order_relaxed);
 
-    qint64 const totalBytes = m_format.bytesForFrames(frameCount);
-    char *       out        = static_cast<char *>(pOutput);
+    readSource(static_cast<char *>(pOutput),
+               m_format.bytesForFrames(frameCount));
 
+    m_callbackDepth.fetch_sub(1, std::memory_order_release);
+}
+
+void
+SoundOutput::readSource(char * const out, qint64 const totalBytes)
+{
     qint64 written = 0;
     if (m_source) {
         // QIODevice::read may return less than requested when the source
@@ -147,8 +154,23 @@ SoundOutput::onPlayback(void * pOutput, ma_uint32 frameCount)
             samples[i] = static_cast<qint16>(samples[i] * volume);
         }
     }
+}
 
-    m_callbackDepth.fetch_sub(1, std::memory_order_release);
+void
+SoundOutput::onTciRequest(TciTxAudioPolicy const & policy)
+{
+    if (!m_tciActive || !m_source || !m_tci) return;
+
+    int const samples = tciMonoSamplesRequested(policy);
+    if (!samples) {
+        qWarning() << m_tag << "TCI server asked for audio we can't supply:"
+                   << policy.sampleRate << "Hz" << policy.channels << "ch"
+                   << policy.samplesPerFrame << "samples";
+        return;
+    }
+    QByteArray pcm(samples * qsizetype(sizeof(qint16)), Qt::Uninitialized);
+    readSource(pcm.data(), pcm.size());
+    m_tci->client()->sendTxAudio(pcm, policy);
 }
 
 // [#174] Drain the realtime probe's counters. Runs on the GUI thread
@@ -174,6 +196,11 @@ SoundOutput::teardown()
     // one line per playback session instead of one per late callback,
     // and none of it on the realtime thread.
     reportLateCallbacks();
+    if (m_tciActive) {
+        m_tciActive = false;
+        m_source = nullptr;
+        if (m_tci) disconnect(m_tci->client(), nullptr, this, nullptr);
+    }
     if (m_deviceInitialized) {
         // Hand off to the reaper: uninit runs on a detached thread so this
         // never blocks even when miniaudio's PulseAudio worker is wedged in
@@ -213,6 +240,20 @@ bool
 SoundOutput::buildAndStart(QIODevice * source)
 {
     teardown();
+
+    if (m_device.isTci()) {
+        if (!m_tci) {
+            Q_EMIT error(tr("Failed to start TCI audio output."));
+            return false;
+        }
+        m_source = source;
+        m_tciActive = true;
+        // Queued: the client lives on the TCI thread.
+        connect(m_tci->client(), &TCIClient::txChronoRequested, this,
+                &SoundOutput::onTciRequest);
+        Q_EMIT status(tr("Sending"));
+        return true;
+    }
 
     if (m_device.isNull()) {
         if (!source) return false;  // nothing to do
@@ -334,7 +375,7 @@ SoundOutput::setDeviceFormat(AudioDeviceInfo const & device,
     bool const sameParams = (m_device == device
                           && m_format == format
                           && m_msBuffered == msBuffered);
-    if (sameParams && m_deviceInitialized) {
+    if (sameParams && (m_deviceInitialized || m_tciActive)) {
         return;
     }
 
@@ -343,6 +384,7 @@ SoundOutput::setDeviceFormat(AudioDeviceInfo const & device,
     m_device     = device;
     m_format     = format;
     m_msBuffered = msBuffered;
+    if (m_tci) m_tci->setTxAudio(device.isTci());
 }
 
 /**
@@ -354,10 +396,8 @@ SoundOutput::restart(QIODevice * source)
     // Race guard: same source already streaming → no-op. Multiple
     // GUI-thread emits of sendMessage can land back-to-back on the
     // audio thread queue. Same intent as the prior QAudioSink code.
-    if (m_deviceInitialized
-        && m_source == source
-        && !m_gone                      // [TODO #335] a flagged stream is rebuilt
-        && ma_device_is_started(m_dev)) {
+    if (isStreaming()                   // [TODO #335] a flagged stream is rebuilt
+        && m_source == source) {
         return;
     }
     buildAndStart(source);
@@ -402,6 +442,7 @@ SoundOutput::resume()
 void
 SoundOutput::reset()
 {
+    if (m_tciActive) teardown();
     if (m_deviceInitialized && ma_device_is_started(m_dev)) {
         ma_device_stop(m_dev);
     }
@@ -424,7 +465,9 @@ SoundOutput::attenuation() const
 bool
 SoundOutput::isStreaming() const
 {
-    return m_deviceInitialized && !m_gone && ma_device_is_started(m_dev);
+    return !m_gone
+        && (m_tciActive
+            || (m_deviceInitialized && ma_device_is_started(m_dev)));
 }
 
 void

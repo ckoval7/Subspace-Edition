@@ -104,6 +104,7 @@ class TransceiverFactory : public QObject {
         QString const &name) const; // CAT asynchronous rather than polled
     bool can_read_tx_meters(QString const &name) const; // [TODO #316]
     bool is_flrig(QString const &name) const;           // Hamlib's FLRig model
+    bool is_tci(QString const &name) const;             // can carry TCI audio
 
     struct ParameterPack {
         QString rig_name;     // from supported_transceivers () key

@@ -5,9 +5,11 @@
 #include "SoundInput.h"
 
 #include "JS8_Audio/AudioDeviceReaper.h"
+#include "JS8_Network/TCISession.h"
 
 #include <QCoreApplication>
 #include <QLoggingCategory>
+#include <QTimer>
 #include <chrono>
 #include <cstring>
 #include <thread>
@@ -114,12 +116,11 @@ SoundInput::start(AudioDeviceInfo const & device,
     // is requested again and the stream is already running. Prevents the
     // destroy-and-rebuild churn that happens when the GUI emits
     // startAudioInputStream more than once during init or settings reload.
-    if (m_deviceInitialized
+    if (isStarted()
         && m_sink == sink
         && m_lastDevice == device
         && m_lastChannel == channel
-        && m_lastFramesPerBuffer == framesPerBuffer
-        && ma_device_is_started(m_dev)) {
+        && m_lastFramesPerBuffer == framesPerBuffer) {
         return;
     }
 
@@ -129,6 +130,11 @@ SoundInput::start(AudioDeviceInfo const & device,
     m_lastDevice = device;
     m_lastChannel = channel;
     m_lastFramesPerBuffer = framesPerBuffer;
+
+    if (device.isTci()) {
+        startTci();
+        return;
+    }
 
     if (!sink->initialize(QIODevice::WriteOnly, channel)) {
         Q_EMIT error(tr("Failed to initialize audio sink device"));
@@ -225,7 +231,74 @@ SoundInput::start(AudioDeviceInfo const & device,
 bool
 SoundInput::isStarted() const
 {
-    return m_deviceInitialized && m_dev && ma_device_is_started(m_dev);
+    // A lost TCI connection is the rig's failure to report, not a stopped
+    // sound device; the audio comes back with the rig.
+    return m_tciActive
+        || (m_deviceInitialized && m_dev && ma_device_is_started(m_dev));
+}
+
+void
+SoundInput::startTci()
+{
+    if (!m_tci || !m_sink->initialize(QIODevice::WriteOnly, AudioDevice::Mono)) {
+        Q_EMIT error(tr("Failed to start TCI audio input."));
+        return;
+    }
+
+    if (!m_tciGapTimer) {
+        m_tciGapTimer = new QTimer{this};
+        m_tciGapTimer->setInterval(100);
+        connect(m_tciGapTimer, &QTimer::timeout, this,
+                &SoundInput::fillTciTransmitGap);
+    }
+
+    m_tciActive = true;
+    m_tciSync = true;
+    m_tciTransmitting = false;
+
+    // Queued: the client lives on the TCI thread. The m_tciActive checks
+    // drop what is still in the queue after stop().
+    TCIClient * const client = m_tci->client();
+    connect(client, &TCIClient::rxAudioFrame, this,
+            [this](QByteArray const & pcm, int) { onTciAudio(pcm); });
+    connect(client, &TCIClient::ready, this, [this] { m_tciSync = true; });
+    connect(client, &TCIClient::disconnected, this,
+            [this] { m_tciTransmitting = false; });
+    connect(client, &TCIClient::pttChanged, this,
+            [this](bool on) { m_tciTransmitting = on; });
+
+    m_tci->setRxAudio(true);
+    m_tciGapTimer->start();
+    Q_EMIT status(tr("Receiving"));
+}
+
+void
+SoundInput::onTciAudio(QByteArray const & pcm)
+{
+    if (!m_tciActive || !m_sink) return;
+
+    m_tciLastWrite.start();
+    if (m_discarding.load(std::memory_order_relaxed)) return;
+
+    // The stream has just started, at an arbitrary point of the period.
+    if (m_tciSync) {
+        m_tciSync = false;
+        m_sink->reset();
+    }
+    m_sink->write(pcm);
+}
+
+// The decoder counts samples to know the time, and a server may send none
+// while it transmits. Stand in with silence, at the pace of the clock.
+void
+SoundInput::fillTciTransmitGap()
+{
+    if (!m_tciActive || !m_tciTransmitting || !m_sink
+        || !m_tciLastWrite.isValid() || m_tciLastWrite.elapsed() < 200) {
+        return;
+    }
+    onTciAudio(QByteArray(m_tciLastWrite.elapsed() * 48
+                              * qsizetype(sizeof(qint16)), '\0'));
 }
 
 // [TODO #335] A fresh open on the last device, through the same stop()
@@ -292,6 +365,15 @@ SoundInput::stop()
              m_callbackDepth.load(std::memory_order_acquire) > 0 && i < 1000;
              ++i) {
             std::this_thread::sleep_for(std::chrono::microseconds(50));
+        }
+    }
+    if (m_tciActive) {
+        m_tciActive = false;
+        m_tciGapTimer->stop();
+        m_tciLastWrite.invalidate();
+        if (m_tci) {
+            disconnect(m_tci->client(), nullptr, this, nullptr);
+            m_tci->setRxAudio(false);
         }
     }
     if (m_sink) m_sink->close();

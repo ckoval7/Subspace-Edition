@@ -42,4 +42,15 @@ target_include_directories(tci_transceiver_test PRIVATE ${CMAKE_CURRENT_SOURCE_D
 target_link_libraries(tci_transceiver_test PRIVATE tci_net Qt6::Test)
 add_test(NAME tci_transceiver COMMAND tci_transceiver_test)
 
-set_tests_properties(tci_stream tci_session tci_transceiver PROPERTIES TIMEOUT 60)
+set(AUDIO ${CMAKE_CURRENT_SOURCE_DIR}/../JS8_Audio)
+add_executable(tci_audio_test
+  tci_audio_test.cpp TciSimServer.cpp TciSimServer.hpp
+  ${AUDIO}/AudioDevice.cpp ${AUDIO}/AudioDevice.h
+  ${AUDIO}/SoundInput.cpp ${AUDIO}/SoundInput.h
+  ${AUDIO}/SoundOutput.cpp ${AUDIO}/SoundOutput.h
+  ${AUDIO}/miniaudio_impl.cpp)
+target_include_directories(tci_audio_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_link_libraries(tci_audio_test PRIVATE tci_net Qt6::Test ${CMAKE_DL_LIBS})
+add_test(NAME tci_audio COMMAND tci_audio_test)
+
+set_tests_properties(tci_stream tci_session tci_transceiver tci_audio PROPERTIES TIMEOUT 60)

@@ -201,6 +201,18 @@ class TciTransceiverTest final : public QObject {
         QVERIFY(bench.failures.isEmpty());
     }
 
+    void asksForTciAudioWhenThatIsTheOutput() {
+        SimRadio radio;
+        OPEN(radio, bench);
+        bench.session->setTxAudio(true);
+        bench.set(want(14074000, 0, true));
+        QTRY_VERIFY(radio.ptt);
+        QCOMPARE(radio.sets.last(), QString("trx:0,true,tci"));
+        bench.set(want(14074000));
+        QTRY_VERIFY(!radio.ptt);
+        QCOMPARE(radio.sets.last(), QString("trx:0,false"));
+    }
+
     void splitTransmission() {
         SimRadio radio;
         OPEN(radio, bench);
