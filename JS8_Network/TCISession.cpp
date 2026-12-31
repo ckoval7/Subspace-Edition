@@ -97,3 +97,12 @@ void TCISession::disconnectFromServer()
   m_url.clear();
   m_client->disconnectFromServer();
 }
+
+void TCISession::disconnectAndWait()
+{
+    if (QThread::currentThread() == thread())
+        disconnectFromServer();
+    else
+        QMetaObject::invokeMethod(this, &TCISession::disconnectFromServer,
+                                  Qt::BlockingQueuedConnection);
+}

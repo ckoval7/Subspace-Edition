@@ -131,16 +131,24 @@ void TCIClient::disconnectFromServer()
     if (!socket_)
         return;
 
-    // A pending attempt has nothing to close politely and may never emit
-    // disconnected(), so drop it here.
-    if (!connected_) {
-        connecting_ = false;
-        destroySocket();
-        Q_EMIT disconnected(url_);
-        return;
+    // Let go of the socket now, whatever its state, so that a new connection
+    // can be opened at once and is never confused with this one. An open
+    // socket finishes its closing handshake by itself.
+    if (connected_) {
+        QWebSocket *closing = socket_;
+        socket_ = nullptr;
+        closing->disconnect(this);
+        connect(closing, &QWebSocket::disconnected,
+                closing, &QObject::deleteLater);
+        QTimer::singleShot(2000, closing, &QObject::deleteLater);
+        closing->close();
     }
 
-    socket_->close();
+    destroySocket();
+    connected_ = false;
+    connecting_ = false;
+    ready_ = false;
+    Q_EMIT disconnected(url_);
 }
 
 void TCIClient::onConnectTimeout()
@@ -240,6 +248,18 @@ void TCIClient::setPtt(bool enabled, bool tciAudio)
 void TCIClient::queryPtt()
 {
     sendText(QStringLiteral("trx:%1;").arg(receiver_.load()));
+}
+
+void TCIClient::setReceiverEnabled(int receiver, bool enabled)
+{
+    sendText(QStringLiteral("rx_enable:%1,%2;")
+                 .arg(receiver)
+                 .arg(enabled ? "true" : "false"));
+}
+
+void TCIClient::queryReceiverEnabled(int receiver)
+{
+    sendText(QStringLiteral("rx_enable:%1;").arg(receiver));
 }
 
 void TCIClient::configureAudio(int sampleRate, int channels, int samplesPerFrame)
@@ -868,6 +888,22 @@ void TCIClient::parseCommand(const QString &name, const QStringList &args)
         return;
     }
 
+    if (name == "start" || name == "stop") {
+        Q_EMIT radioRunningChanged(name == "start");
+        return;
+    }
+
+    if (name == "rx_enable") {
+        bool ok = false;
+        const int receiver = args.value(0).toInt(&ok);
+
+        if (ok && args.size() >= 2)
+            Q_EMIT receiverEnabledChanged(
+                receiver, args.at(1).compare("true", Qt::CaseInsensitive) == 0);
+
+        return;
+    }
+
     if (name == "vfo") {
         if (args.size() == 3 && isForReceiver(args)) {
             bool channelOk = false;
@@ -910,8 +946,9 @@ void TCIClient::parseCommand(const QString &name, const QStringList &args)
     }
 
     if (name == "modulation") {
-        if (args.size() == 2 && isForReceiver(args)) {
-            const QString mode = args.at(1).trimmed().toUpper();
+        // Some servers put a channel number before the mode.
+        if (args.size() >= 2 && isForReceiver(args)) {
+            const QString mode = args.last().trimmed().toUpper();
 
             if (!mode.isEmpty())
                 emit modeChanged(mode);

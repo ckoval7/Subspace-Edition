@@ -150,6 +150,7 @@
 #include "JS8_Main/Varicode.h"
 #include "JS8_Main/qt_helpers.h"
 #include "JS8_Network/NetworkServerLookup.h"
+#include "JS8_Network/TCISession.h"
 #include "JS8_Transceiver/Transceiver.h"
 #include "JS8_Transceiver/TransceiverFactory.h"
 #include "JS8_Widgets/CheckableItemComboBox.h"
@@ -535,6 +536,10 @@ class Configuration::impl final : public QDialog {
     Configuration *const self_; // back pointer to public interface
 
     QThread *transceiver_thread_;
+    // [TCI] The TCI connection has a thread of its own: the rig thread waits
+    // for its answers, and the audio thread ends before the rig is closed.
+    QThread *tci_thread_;
+    TCISession *tci_session_;
     TransceiverFactory transceiver_factory_;
     QList<QMetaObject::Connection> rig_connections_;
 
@@ -1430,6 +1435,7 @@ QWidget *centeredCheckBox(QWidget *parent, QCheckBox **ppCheckbox) {
 Configuration::impl::impl(Configuration *self, QDir const &temp_directory,
                           QSettings *settings, QWidget *parent)
     : QDialog{parent}, self_{self}, transceiver_thread_{nullptr},
+      tci_thread_{nullptr}, tci_session_{nullptr},
       ui_{new Ui::configuration_dialog}, settings_{settings},
       temp_dir_{temp_directory},
       writeable_data_dir_{StoragePaths::dataLocation()},
@@ -1996,11 +2002,20 @@ Configuration::impl::impl(Configuration *self, QDir const &temp_directory,
 
     transceiver_thread_ = new QThread{this};
     transceiver_thread_->start();
+
+    tci_thread_ = new QThread{this};
+    tci_session_ = new TCISession;
+    tci_session_->moveToThread(tci_thread_);
+    connect(tci_thread_, &QThread::finished, tci_session_,
+            &QObject::deleteLater);
+    tci_thread_->start();
 }
 
 Configuration::impl::~impl() {
     transceiver_thread_->quit();
     transceiver_thread_->wait();
+    tci_thread_->quit(); // after the rig thread, which uses it
+    tci_thread_->wait();
     write_settings();
 }
 
@@ -3198,6 +3213,7 @@ void Configuration::impl::set_rig_invariants() {
                 ui_->CAT_port_combo_box->setToolTip(
                     tr("Optional hostname and port of network service.\n"
                        "Leave blank for a sensible default on this machine.\n"
+                       "TCI programs such as Thetis use port 40001 by default.\n"
                        "Formats:\n"
                        "\thostname:port\n"
                        "\tIPv4-address:port\n"
@@ -4619,7 +4635,8 @@ bool Configuration::impl::open_rig(bool force) {
 
             // create a new Transceiver object
             auto rig =
-                transceiver_factory_.create(open_data, transceiver_thread_);
+                transceiver_factory_.create(open_data, transceiver_thread_,
+                                            tci_session_);
             bool const want_meters = cached_rig_state_.want_meters();
             cached_rig_state_ = Transceiver::TransceiverState{};
             cached_rig_state_.want_meters(want_meters); // a phone stays connected

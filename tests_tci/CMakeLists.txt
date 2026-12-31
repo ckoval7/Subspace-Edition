@@ -31,4 +31,15 @@ add_executable(tci_session_test tci_session_test.cpp TciSimServer.cpp TciSimServ
 target_link_libraries(tci_session_test PRIVATE tci_net Qt6::Test)
 add_test(NAME tci_session COMMAND tci_session_test)
 
-set_tests_properties(tci_stream tci_session PROPERTIES TIMEOUT 60)
+set(RIG ${CMAKE_CURRENT_SOURCE_DIR}/../JS8_Transceiver)
+add_executable(tci_transceiver_test
+  tci_transceiver_test.cpp TciSimServer.cpp TciSimServer.hpp
+  ${RIG}/Transceiver.cpp ${RIG}/Transceiver.h
+  ${RIG}/TransceiverBase.cpp ${RIG}/TransceiverBase.h
+  ${RIG}/PollingTransceiver.cpp ${RIG}/PollingTransceiver.h
+  ${RIG}/TCITransceiver.cpp ${RIG}/TCITransceiver.h)
+target_include_directories(tci_transceiver_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_link_libraries(tci_transceiver_test PRIVATE tci_net Qt6::Test)
+add_test(NAME tci_transceiver COMMAND tci_transceiver_test)
+
+set_tests_properties(tci_stream tci_session tci_transceiver PROPERTIES TIMEOUT 60)

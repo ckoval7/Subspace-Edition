@@ -12,6 +12,7 @@
 class QString;
 class QThread;
 class QDir;
+class TCISession;
 
 //
 // Transceiver Factory
@@ -154,7 +155,8 @@ class TransceiverFactory : public QObject {
     // type
     //
     std::unique_ptr<Transceiver> create(ParameterPack const &,
-                                        QThread *target_thread = nullptr);
+                                        QThread *target_thread = nullptr,
+                                        TCISession *tci_session = nullptr);
 
   private:
     Transceivers transceivers_;

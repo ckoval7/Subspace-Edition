@@ -88,6 +88,11 @@ public:
   /** @brief Request the current transmit state. */
   void queryPtt();
 
+  /** @brief Switch a receiver on or off (0 = RX1, 1 = RX2). */
+  void setReceiverEnabled(int receiver, bool enabled);
+  /** @brief Request whether a receiver is on. */
+  void queryReceiverEnabled(int receiver);
+
   /** @brief Configure the requested wire audio format, channels and sample rate. */
   void configureAudio(int sampleRate = 48000,
                     int channels = 1,
@@ -162,6 +167,10 @@ signals:
   void modeChanged(QString mode);
   /** @brief Report the server transmit state. */
   void pttChanged(bool enabled);
+  /** @brief Report the radio being started or stopped in the server program. */
+  void radioRunningChanged(bool running);
+  /** @brief Report any receiver, not only the selected one, being on or off. */
+  void receiverEnabledChanged(int receiver, bool enabled);
   /** @brief Report a server-paced transmit request and its audio policy. */
   void txChronoRequested(TciTxAudioPolicy policy);
 
