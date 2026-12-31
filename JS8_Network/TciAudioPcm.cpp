@@ -114,7 +114,8 @@ int TciAudioPcm::bytesPerSample(quint32 type)
     }
 }
 
-QByteArray TciAudioPcm::decodeToMonoInt16(TCIStream::StreamFrame const &frame)
+QByteArray TciAudioPcm::decodeToMonoInt16(TCIStream::StreamFrame const &frame,
+                                          double gain)
 {
     const int bps = bytesPerSample(frame.sampleType);
     if (!bps || (frame.channels != 1 && frame.channels != 2) ||
@@ -135,7 +136,7 @@ QByteArray TciAudioPcm::decodeToMonoInt16(TCIStream::StreamFrame const &frame)
             sample = (sample + readNormalized(p, frame.sampleType)) * 0.5;
             p += bps;
         }
-        appendU16(result, static_cast<quint16>(toI16(sample)));
+        appendU16(result, static_cast<quint16>(toI16(sample * gain)));
     }
     return result;
 }

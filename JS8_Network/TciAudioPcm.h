@@ -28,10 +28,12 @@ int bytesPerSample(quint32 sampleType);
 
 /**
  * @brief Decode mono or interleaved stereo to little-endian mono int16 PCM.
- * Stereo channels are averaged before conversion.
+ * Stereo channels are averaged and the gain applied before conversion, so
+ * that a gain below 1 also prevents clipping of levels above full scale.
  * @return Decoded PCM, or an empty array for unsupported or malformed input.
  */
-QByteArray decodeToMonoInt16(TCIStream::StreamFrame const &frame);
+QByteArray decodeToMonoInt16(TCIStream::StreamFrame const &frame,
+                             double gain = 1.0);
 
 /**
  * @brief Encode little-endian mono int16 PCM to the requested wire format.

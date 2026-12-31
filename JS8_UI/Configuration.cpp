@@ -758,6 +758,7 @@ class Configuration::impl final : public QDialog {
 
     // The devices below stay the sound devices to go back to.
     bool use_tci_audio_{false};
+    int tci_rx_level_{0}; // dB
 
     AudioDeviceInfo audio_input_device_;
     AudioDeviceInfo next_audio_input_device_;
@@ -2020,6 +2021,7 @@ Configuration::impl::impl(Configuration *self, QDir const &temp_directory,
     tci_session_->moveToThread(tci_thread_);
     connect(tci_thread_, &QThread::finished, tci_session_,
             &QObject::deleteLater);
+    tci_session_->client()->setRxLevel(tci_rx_level_);
     tci_thread_->start();
 }
 
@@ -2374,6 +2376,7 @@ void Configuration::impl::initialize_models() {
         QSignalBlocker const block{ui_->use_tci_audio_check_box};
         ui_->use_tci_audio_check_box->setChecked(use_tci_audio_);
         show_tci_audio(use_tci_audio_);
+        ui_->tci_rx_level_spin_box->setValue(tci_rx_level_);
     }
 
     set_rig_invariants();
@@ -2709,6 +2712,7 @@ void Configuration::impl::read_settings() {
     }
     use_tci_audio_ = settings_->value("TCIAudio", false).toBool() &&
                      transceiver_factory_.is_tci(rig_params_.rig_name);
+    tci_rx_level_ = qBound(-50, settings_->value("TCIRxLevel", 0).toInt(), 0);
 
     rig_params_.network_port = settings_->value("CATNetworkPort").toString();
     rig_params_.usb_port = settings_->value("CATUSBPort").toString();
@@ -2970,6 +2974,7 @@ void Configuration::impl::write_settings() {
     settings_->setValue("PTTMethod", QVariant::fromValue(rig_params_.ptt_type));
     settings_->setValue("PTTport", rig_params_.ptt_port);
     settings_->setValue("TCIAudio", use_tci_audio_);
+    settings_->setValue("TCIRxLevel", tci_rx_level_);
     settings_->setValue("SaveDir", save_directory_.absolutePath());
     if (!audio_input_device_.isNull()) {
         settings_->setValue("SoundInName", audio_input_device_.description);
@@ -3620,6 +3625,9 @@ void Configuration::impl::accept() {
         restart_sound_input_device_ = true;
         restart_sound_output_device_ = true;
     }
+
+    tci_rx_level_ = ui_->tci_rx_level_spin_box->value();
+    tci_session_->client()->setRxLevel(tci_rx_level_);
 
     if (!use_tci_audio) { // else the lists don't show the sound devices
         if (auto const &selected_device =
@@ -5142,6 +5150,7 @@ void Configuration::impl::show_tci_audio(bool const tci) {
          next_audio_input_device_, next_audio_input_channel_);
     show(ui_->sound_output_combo_box, ui_->sound_output_channel_combo_box,
          next_audio_output_device_, next_audio_output_channel_);
+    ui_->tci_rx_level_spin_box->setEnabled(tci);
 }
 
 void Configuration::impl::on_use_tci_audio_check_box_toggled(bool checked) {

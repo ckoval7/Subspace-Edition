@@ -106,6 +106,9 @@ public:
   /** @brief Request that the selected receiver stop sending audio. */
   void stopRxAudio();
 
+  /** @brief Set the receive audio level in dB (0 = as sent), from any thread. */
+  void setRxLevel(int dB);
+
   /** @brief Receive diagnostics for the current connection, on the client thread. */
   struct RxStatistics {
     quint64 binaryMessages = 0;
@@ -221,6 +224,7 @@ private:
   QWebSocket *socket_ = nullptr;
   QTimer *connect_timer_ = nullptr;
   std::atomic_int receiver_{0};
+  std::atomic<double> rx_gain_{1.0};
 
   std::atomic_bool connected_{false};
   std::atomic_bool ready_{false};
